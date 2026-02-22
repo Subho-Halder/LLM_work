@@ -156,11 +156,7 @@ class DataQualityGuardAgent:
     ) -> Dict[str, str]:
         checks: Dict[str, str] = {
             "null_pk": f"{workflow_input.primary_key} IS NULL",
-            "duplicate_pk": (
-                f"{workflow_input.primary_key} IN ("
-                f"SELECT {workflow_input.primary_key} FROM feature_df "
-                f"GROUP BY {workflow_input.primary_key} HAVING COUNT(*) > 1)"
-            ),
+            "duplicate_pk": "__DUPLICATE_PK_CHECK__",
         }
 
         for feature in features:
@@ -191,7 +187,15 @@ class PySparkCodeGenerator:
 
         quality_block = "\n".join(
             [
-                f"{check_name}_df = feature_df.filter(\"{expr}\")"
+                (
+                    f"{check_name}_df = (\n"
+                    f"    feature_df.groupBy(\"{workflow_input.primary_key}\")\n"
+                    "    .count()\n"
+                    "    .filter(F.col(\"count\") > 1)\n"
+                    ")"
+                    if expr == "__DUPLICATE_PK_CHECK__"
+                    else f"{check_name}_df = feature_df.filter(\"{expr}\")"
+                )
                 for check_name, expr in checks.items()
             ]
         )
